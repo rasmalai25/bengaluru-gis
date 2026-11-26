@@ -1,0 +1,18 @@
+{
+  "analysis": "bbmp_proxy_change_v1",
+  "protocol": "bbmp_auto_proxy_v1",
+  "years": [2019, 2024],
+  "mask_rule": "A and B for separate temporal summaries; C for matched comparisons",
+  "score_cutpoints": [0.50, 0.70],
+  "patch_connectivity": 4,
+  "mmu_pixels": [4, 9, 25],
+  "hotspot_minimum_cell_coverage": 0.50,
+  "hotspot_primary_gain_fraction": 0.20,
+  "hotspot_sensitivity_gain_fractions": [0.10, 0.20, 0.30],
+  "radial_edges_km": [5, 10, 15],
+  "sensitivity_sample_per_2km_block": 20,
+  "diagnostic_seeds": [23, 173],
+  "diagnostic_strategies": ["exploratory", "spectral_corroborated"],
+  "sensitivity_sample_seed": 4073,
+  "historical_check_sites_per_transition": 2
+}

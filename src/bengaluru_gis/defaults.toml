@@ -1,0 +1,79 @@
+schema_version = 1
+
+[project]
+title = "Tracking Bengaluru’s Urban Expansion and Its Thermal Footprint Using Satellite Embeddings: AlphaEarth Foundations vs. Conventional Spectral Features"
+course = "GIS (DAS 703)"
+proposal_date = 2026-11-14
+location = "Bengaluru, Karnataka, India"
+members = ["Utkarsh Rastogi — BT2024119", "Harshil Srivastav — BT2024187", "Abhyudaya Singh — BT2024180"]
+years = [2019, 2024]
+
+[boundary]
+name = "Historical BBMP municipal footprint"
+source = "DataMeet Municipal Spatial Data, Bangalore Ward Maps 2012"
+source_url = "https://github.com/datameet/Municipal_Spatial_Data/tree/master/Bangalore"
+license = "CC BY-SA 2.5 India (Bangalore dataset notice)"
+path = "data/boundaries/bbmp_2012.geojson"
+diagnostic_bbox = [77.35, 12.72, 77.86, 13.23]
+
+[spatial]
+crs = "EPSG:32643"
+pixel_m = 10
+grid_m = 500
+block_m = 2000
+exclusion_m = 250
+sample_spacing_m = 50
+origin_xy = [0, 0]
+
+[windows]
+# Month/day pairs. Start inclusive, end exclusive, within each study year.
+sentinel = ["01-01", "05-01"]
+thermal = ["03-01", "06-01"]
+
+[datasets]
+alphaearth = "GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL"
+sentinel2 = "COPERNICUS/S2_SR_HARMONIZED"
+cloud_score = "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED"
+dynamic_world = "GOOGLE/DYNAMICWORLD/V1"
+landsat8 = "LANDSAT/LC08/C02/T1_L2"
+landsat9 = "LANDSAT/LC09/C02/T1_L2"
+
+[features]
+embedding_dimensions = 64
+sentinel_bands = ["B2", "B3", "B4", "B5", "B6", "B7", "B8", "B8A", "B11", "B12"]
+indices = ["NDVI", "NDBI", "MNDWI"]
+
+[classes]
+built_up = 1
+vegetation = 2
+water = 3
+bare_open = 4
+
+[experiment]
+budgets = [50, 100, 200, 300, 500]
+seeds = [11, 23, 41, 59, 71, 89, 101, 127, 149, 173]
+split_seed = 703
+reference_seed = 1703
+statistics_seed = 2703
+bootstrap_seed = 3703
+
+[quality]
+cloud_score_min = 0.60
+s2_min_dates = 3
+dw_min_dates = 6
+dw_min_quarters = 3
+dw_min_agreement = 0.70
+dw_min_probability = 0.70
+dw_min_margin = 0.20
+lst_min_dates = 3
+lst_max_uncertainty_k = 3.0
+lst_min_cloud_distance_km = 1.0
+grid_min_common_fraction = 0.70
+
+[paths]
+data = "data"
+outputs = "outputs"
+
+[earth_engine]
+project = ""
+timeout_s = 30

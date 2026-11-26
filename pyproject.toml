@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bengaluru-gis"
+version = "0.1.0"
+description = "Phase 0 research foundation for Bengaluru land cover change and surface temperature"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = ["earthengine-api==1.7.53", "python-dotenv==1.2.1"]
+
+[project.optional-dependencies]
+dev = ["pytest==8.4.2", "ruff==0.14.14"]
+gis = [
+  "numpy==2.2.6", "pandas==2.2.3", "scipy==1.15.3", "scikit-learn==1.6.1",
+  "geopandas==1.1.1", "rasterio==1.4.3", "shapely==2.1.1", "pyproj==3.7.1",
+  "pyarrow==20.0.0",
+]
+
+[project.scripts]
+bengaluru-gis = "bengaluru_gis.cli:main"
+
+[tool.setuptools.package-data]
+bengaluru_gis = ["defaults.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]

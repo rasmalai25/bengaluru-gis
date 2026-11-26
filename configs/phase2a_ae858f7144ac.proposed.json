@@ -1,0 +1,15 @@
+{
+  "amendment_version": "2.0",
+  "approved_at": "",
+  "approved_by": "",
+  "baseline_config_sha256": "7a27a5d98c1c71f78553be73ba25fec1c59772943f28bb36191b51c24e449e07",
+  "baseline_sha256": "8006555e7275554d740b30fa9c42f43d62bf5dc307b126ea23815cf8f0e4e927",
+  "decision_reference": "",
+  "discovery_sha256": "ae858f7144ac44171e573366e2eb7b7b2620214aeaed41d38a555456a4c70683",
+  "reviewed_classes": [
+    4
+  ],
+  "sampling_policy": "frozen_nested_spacing_and_caps",
+  "status": "PROPOSED_ONLY",
+  "strategy": "multi_source_dated_dual_review_v2"
+}

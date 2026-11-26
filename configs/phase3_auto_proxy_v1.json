@@ -1,0 +1,21 @@
+{
+  "protocol": "bbmp_auto_proxy_v1",
+  "authorization": "USER_DIRECTED_AUTOMATED_EXPERIMENT",
+  "independent_reference": "REFERENCE_GROUND_TRUTH_UNAVAILABLE",
+  "primary": "temporal",
+  "held_out_target": "temporal",
+  "alternatives": ["frozen_dw", "spectral_corroborated", "conservative", "exploratory", "temporal_water_pack"],
+  "bare_rules": {
+    "temporal": {"annual": 0.34, "margin": 0.06, "daily_fraction": 0.50, "quarter_threshold": 0.31, "quarters_hits": 2, "daily_peak": 0.44, "homogeneous": true},
+    "conservative": {"annual": 0.41, "margin": 0.10, "daily_fraction": 0.63, "quarter_threshold": 0.36, "quarters_hits": 2, "daily_peak": 0.50, "homogeneous": true},
+    "exploratory": {"annual": 0.29, "margin": 0.035, "daily_fraction": 0.38, "quarter_threshold": 0.27, "quarters_hits": 2, "daily_peak": 0.40, "homogeneous": true}
+  },
+  "minimum_bare_days": 6,
+  "minimum_bare_quarters": 3,
+  "held_out_cap_by_class": 200,
+  "bootstrap_draws": 999,
+  "proxy_agreement_thresholds": [0.70, 0.80],
+  "worldcover_role": "OUT_OF_YEAR_CONTEXT_ONLY",
+  "map_selection": "largest common spatial budget, first frozen seed, RF",
+  "seam_policy": "exclude the checksum-verified 948 site-years from automatic training and evaluation"
+}

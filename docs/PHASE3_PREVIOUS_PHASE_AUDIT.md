@@ -1,0 +1,47 @@
+# Phase 3 previous-phase audit
+
+Audited on 2026-11-24 from the existing Windows Python 3.12.5 virtual environment. The frozen experiment and human-reference methodology remain historical records. [Independent raster and table audit](../data/interim/phase3/audit_6c29b45401ed92e9/manifest.json)
+
+| Phase | Expected evidence | Checks and result |
+|---|---|---|
+| 0 | Audited 2012 BBMP, EPSG:32643 and authorized Earth Engine | **PASS.** Boundary hash and fixed metadata agree, geometry is valid, and projected area is 711.594262867 km². Pinned environment passes `pip check`. The runtime initializes Earth Engine before setting its deadline. The fresh authenticated check passed 11 applicable collection-year probes, with Landsat 9 in 2019 outside catalog dates. The archived unique reports remain available. [Fresh catalog report](../outputs/provenance/ee_check_ffda07b8f6554a24b09220213ce7e768.json) |
+| 1 | 90 exact-grid products and both years' coverage | **PASS.** Independently rehashed and decoded all 90 rasters; checked grid, dtype, tags, bands, nodata, boundary, reflectance range, QA count hierarchy and recalculated indices. Each year has 7,115,983 centers and the same number of valid AlphaEarth flags. Paired support is 7,115,063 in 2019 and 7,113,879 in 2024. A fresh authenticated point matched 96 bands and QA scalars exactly in each year. [Authenticated smoke point](../data/interim/phase3/feature_probe_96582d737a65956e/manifest.json) |
+| 2 | Frozen geography, samples and paired feature provenance | **PASS.** Verified 214 blocks (128/43/43), fixed 2 km lattice, distances to differently assigned block boundaries, 50 m within-class training spacing, 400 original budget rows, 26,123 paired vectors and 112 extraction batches. Read the batches and exactly reconstructed the paired table. Replayed all sampled Sentinel values and proxy targets against the original local rasters. |
+| 2A | Phase 2A retrieval and provenance | **PASS, diagnostic only.** Recounted all Parquet shards from their reason bits and verified exact archived counts, 5,000 unique permitted sites, 400 forecast rows, and no seam or reference overlap. Candidate capacity remains hypothetical evidence for the archived reviewer design. |
+| 2B | Independently reproduce known weighted-reducer anomaly | **PASS WITH EFFECT QUARANTINED.** Recomputed grouped annual probabilities citywide, ran 23,592 authenticated 10 m transect pixel-years and separately reconstructed native daily mosaics at 224 probe centers. The eastern score effect reproduced exactly in both years. See below for scope and remaining uncertainty. |
+
+## Anomalies and disposition
+
+### Bare/open support
+
+The archived Phase 1 annual winning probabilities peak at 0.63895875 in 2019 and 0.62000549 in 2024 for 12,180 and 8,843 bare/open winners. The corresponding maximum native bare probability has the same value in each year. The frozen 0.70 threshold is sufficient to exclude every bare/open winner. It operates alongside the frozen margin, date/quarter support, temporal agreement and homogeneity. The native nine probabilities sum within 5.72 × 10⁻⁵ of one across the full population. The six intended groups retain all nine probabilities (trees, grass, crops and shrub/scrub combine into vegetation; built, water, bare, flooded vegetation, and snow/ice stay distinct). Fractional weighting did not hide a group of high-confidence bare winners.
+
+Authenticated date mosaics reproduce the published equal-quarter annual vectors within 3.80 × 10⁻⁸ and their bare-winning day counts at all 224 controls. Equal-quarter means and unweighted all-days means can differ where image availability is uneven. The native-to-quarter values and daily peaks for each control are recorded in the audit tables. This is a scientific limitation of relying on a selective proxy and temporal summary. [Daily reconstruction and transects](../data/interim/phase3/remote_a7d8065c7b2862c4/manifest.json)
+
+### Eastern seam
+
+The default grouped band reducer weights source probabilities by fractional T43PHQ masks on its first 10 m column. At easting 800,175 m there are 474 affected centers per year. Their grouped winning classes agree and are built-up or vegetation. Recomputing annual probabilities on every study center and checking four different city-spanning transects per year confirmed score discrepancies only at that column for these archived annual graphs. The provider mask effect reproduced on 41 per-scene center instances. With unweighted grouping at the same native support, agreement is within 5.96 × 10⁻⁸. The Phase 3 diagnostic runs both paths and keeps the frozen weighted values available. The Phase 3 automated pools exclude all 948 site-years.
+
+The broader mechanism is expected Earth Engine reducer behavior, with an unintended effect on the frozen score expression. The Sentinel graph uses a different pipeline, including explicit support thresholding, cloud masking and median compositing. The AlphaEarth graph uses vector-band mask intersection followed by mosaic. The audited two-year sample covers both distinct predictor paths. These checks do not establish that every native temporary mask everywhere is binary. [Reducer semantics](https://developers.google.com/earth-engine/guides/reducers_intro) · [Phase 2B exact asset and point evidence](../data/interim/phase2a/phase2b_seam_180826038a57a5c2/manifest.json)
+
+### Water support
+
+In permitted training areas the frozen source has 8,226 water candidates in 17 blocks in 2019 and 10,706 in 18 blocks in 2024. The 500-label target remains sensitive to packing order and geographic concentration. Frozen draws are 302–316 and 392–408 across the ten seeds. The separately versioned Phase 3 packing adds deterministic one-for-two local exchanges to the prior minimum-degree heuristic, then draws the same capped nested prefixes. It reaches 435–438 and 500 without improving the earlier packed result. Removing spacing in the earlier diagnostic reaches 500 in both years. That result measures constraint effects. The observed 2019 shortfall is a heuristic result and supplies no global packing upper bound.
+
+### Built-up eligibility
+
+The built proxy eligibility count rises from 2,751,531 to 3,839,731. Annual built-winning pixels rise from 5,596,428 to 5,803,967. Eligibility among that selected population rises from 49.2% to 66.2%. Mean Dynamic World observed days for built winners decrease from 22.81 to 16.06, while mean observed quarters increase from 2.77 to 3.46. Mean clear Sentinel observation days decrease from 21.36 to 17.58. Changes in coverage and confidence contribute to the differing selection regime. This descriptive comparison cannot apportion causal effects or estimate citywide urban growth. [Eligibility strata and frozen sampling audit](../data/interim/phase3/audit_6c29b45401ed92e9/manifest.json)
+
+### Dependence, dates and coverage
+
+The same Dynamic World product contributes to training class definitions and held-out labels. The original proxy-stratified human-reference frame is separate and was never populated by this run. Same-year source checks found Sentinel and Cloud Score dates within their frozen Jan–Apr input window, Dynamic World within its assigned year, and one annual embedding asset per year. WorldCover 2020 and 2021 provide only out-of-year context. The temporal products and sensors differ in support. Spatial holdouts and identical AlphaEarth/Sentinel comparison sites address overlap and fairness. They cannot eliminate correlated source error. Automated fit and map gates test this separation explicitly.
+
+## Corrections
+
+| ID | Severity and classification | Reproduction and correction | Effect and verification |
+|---|---|---|---|
+| P3-D01 | High provenance, **CONFIRMED_BUG** | `classification/models.py::save_model` keyed source hashes by basename. Distinct source manifests named `manifest.json` overwrote each other's hashes. Colliding keys now use relative paths while unique keys retain their original representation. | The new regression failed before and passed after the fix. Model predictions are unaffected by the identity fix. Phase 3 files preserve both sampling and matched-feature hashes. Historical artifacts are preserved. |
+| P3-D02 | Localized score semantics, **CONFIRMED_BUG** | `labels/dynamic_world.py::_scores` sums masked probabilities with reducer weighting. `phase3/remote.py` corrects the derived diagnostic via unweighted source grouping and independent date reconstruction. The automatic design abstains at the verified coordinates. | Authenticated source replay reproduces the old behavior and its controlled correction. The original Phase 1 expression, threshold and artifacts remain frozen. Potential fractionally weighted operations outside this specific comparison are not ruled out. |
+| P3-L01 | **SCIENTIFIC_LIMITATION** | No independent human reference observations in the operative protocol. | Proxy agreement and mapped disagreement are supported. Independent accuracy remains unavailable. |
+| P3-L02 | **DESIGN_TRADEOFF** | Rare labels are spatially clustered and held-out class support is selective. | Use explicit seed- and block-aware reporting and retain unavailable budgets. |
+| P3-L03 | **EXPECTED_BEHAVIOR** | An evaluation mask removes all unsupported or split-buffered locations, including the archived reference locations. | Paired feature checks and tile-wise inference mask checks retain the intended geographic scope. |
