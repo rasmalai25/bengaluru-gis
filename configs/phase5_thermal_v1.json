@@ -1,0 +1,44 @@
+{
+  "analysis": "bbmp_thermal_spatial_v1",
+  "protocol": "bbmp_auto_proxy_v1",
+  "years": [2019, 2024],
+  "thermal_window": ["03-01", "06-01"],
+  "primary_sensor": "landsat8",
+  "sensitivity_sensor_2024": "landsat9",
+  "processing_level": "L2SP",
+  "qa": {
+    "qa_pixel_clear_mask_bits": [0, 1, 2, 3, 4, 5],
+    "qa_radsat_required": 0,
+    "st_qa_scale_k": 0.01,
+    "st_qa_max_k": 3.0,
+    "st_cdist_scale_km": 0.01,
+    "st_cdist_min_km": 1.0,
+    "preserve_qa_water": true,
+    "min_valid_dates": 3,
+    "st_scale_k": 0.00341802,
+    "st_offset_k": 149.0,
+    "celsius_offset": 273.15,
+    "plausible_c_range": [-50.0, 90.0]
+  },
+  "grid": {
+    "crs": "EPSG:32643",
+    "origin_xy": [0, 0],
+    "grid_m": 500,
+    "min_clipped_fraction": 0.50,
+    "min_joint_coverage": 0.70
+  },
+  "associations": {
+    "bootstrap_block_m": 2000,
+    "sensitivity_block_m": [1000, 3000],
+    "bootstrap_repetitions": 2000,
+    "bootstrap_seed": 3703
+  },
+  "spatial_statistics": {
+    "primary_adjacency": "queen",
+    "sensitivity_adjacency": "rook",
+    "permutations": 9999,
+    "statistics_seed": 2703,
+    "fdr_method": "benjamini_yekutieli",
+    "fdr_q": 0.05
+  }
+}
