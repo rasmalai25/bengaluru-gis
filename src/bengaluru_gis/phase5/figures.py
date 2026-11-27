@@ -1,4 +1,4 @@
-"""Stage 5.7 figure generation for Phase 5 thermal and spatial statistics."""
+"""Stage 5.7 figure generation for corrected Phase 5 v2 thermal and spatial statistics."""
 
 from __future__ import annotations
 
@@ -27,6 +27,13 @@ def _import_plt(use_base_matplotlib: bool):
     return plt
 
 
+def _linked_output(settings, doc: dict, suffix: str) -> Path:
+    matches = [settings.local(r["path"]) for r in doc["outputs"] if r["path"].endswith(suffix)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected single registered output ending with {suffix}")
+    return matches[0]
+
+
 def render_phase5_figures(
     settings,
     *,
@@ -34,35 +41,33 @@ def render_phase5_figures(
     grid_manifest: Path,
     assoc_manifest: Path,
     spatial_manifest: Path,
-    use_base_matplotlib: bool = True,
+    sensitivity_manifest: Path | None = None,
+    use_base_matplotlib: bool = False,
 ) -> Path:
-    """Render publication figures from actual Phase 5 rasters and tables."""
-    t_doc = verify_stage(settings, thermal_manifest, "thermal_acquire")
-    g_doc = verify_stage(settings, grid_manifest, "grid")
-    verify_stage(settings, assoc_manifest, "associations")
-    s_doc = verify_stage(settings, spatial_manifest, "spatial_stats")
+    """Render publication figures from corrected Phase 5 v2 rasters and tables."""
+    t_doc = verify_stage(settings, thermal_manifest, "thermal_acquire_v2")
+    g_doc = verify_stage(settings, grid_manifest, "grid_v2")
+    verify_stage(settings, assoc_manifest, "associations_v2")
+    s_doc = verify_stage(settings, spatial_manifest, "spatial_stats_v2")
 
     plt = _import_plt(use_base_matplotlib)
     inputs = [thermal_manifest, grid_manifest, assoc_manifest, spatial_manifest]
-    root = run_dir(settings, "figures", inputs, [Path(__file__)])
-    fig_dir = settings.local("outputs/figures/phase5")
+    if sensitivity_manifest is not None:
+        sens_doc = verify_stage(settings, sensitivity_manifest, "l9_sensitivity_v2")
+        inputs.append(sensitivity_manifest)
+    else:
+        sens_doc = None
+
+    root = run_dir(settings, "figures_v2", inputs, [Path(__file__)])
+    fig_dir = settings.local("outputs/figures/phase5_v2")
     fig_dir.mkdir(parents=True, exist_ok=True)
     root.mkdir(parents=True, exist_ok=True)
 
-    # 1. Paired 2019 & 2024 LST maps (shared scale)
     with (
-        rasterio.open(
-            settings.local("outputs/maps/phase5/thermal_primary/lst_2019_l8_c.tif")
-        ) as s19,
-        rasterio.open(
-            settings.local("outputs/maps/phase5/thermal_primary/lst_2024_l8_c.tif")
-        ) as s24,
-        rasterio.open(
-            settings.local("outputs/maps/phase5/thermal_primary/raw_lst_diff_l8_c.tif")
-        ) as srd,
-        rasterio.open(
-            settings.local("outputs/maps/phase5/thermal_primary/anomaly_diff_l8_c.tif")
-        ) as sad,
+        rasterio.open(_linked_output(settings, t_doc, "lst_2019_l8_c.tif")) as s19,
+        rasterio.open(_linked_output(settings, t_doc, "lst_2024_l8_c.tif")) as s24,
+        rasterio.open(_linked_output(settings, t_doc, "raw_lst_diff_l8_c.tif")) as srd,
+        rasterio.open(_linked_output(settings, t_doc, "anomaly_diff_l8_c.tif")) as sad,
     ):
         a19 = np.where(s19.read(1) == NODATA_FLOAT, np.nan, s19.read(1))
         a24 = np.where(s24.read(1) == NODATA_FLOAT, np.nan, s24.read(1))
@@ -75,12 +80,12 @@ def render_phase5_figures(
     fig, axes = plt.subplots(1, 2, figsize=(12, 5), constrained_layout=True)
     im1 = axes[0].imshow(a19, cmap="inferno", vmin=vmin, vmax=vmax)
     axes[0].set_title(
-        f"2019 Landsat 8 Median LST (°C)\nMean = {t_doc['details']['l8_mu_2019_c']:.2f} °C"
+        f"2019 Landsat 8 Median LST (°C)\nCommon-Support Mean = {t_doc['details']['l8_mu_2019_c']:.2f} °C"
     )
     axes[0].axis("off")
     axes[1].imshow(a24, cmap="inferno", vmin=vmin, vmax=vmax)
     axes[1].set_title(
-        f"2024 Landsat 8 Median LST (°C)\nMean = {t_doc['details']['l8_mu_2024_c']:.2f} °C"
+        f"2024 Landsat 8 Median LST (°C)\nCommon-Support Mean = {t_doc['details']['l8_mu_2024_c']:.2f} °C"
     )
     axes[1].axis("off")
     fig.colorbar(im1, ax=axes, shrink=0.8, label="LST (°C)")
@@ -88,7 +93,6 @@ def render_phase5_figures(
     fig.savefig(p1, dpi=200)
     plt.close(fig)
 
-    # 2. Raw & Anomaly LST Difference Maps
     fig, axes = plt.subplots(1, 2, figsize=(12, 5), constrained_layout=True)
     im_r = axes[0].imshow(ard, cmap="RdBu_r", vmin=-5, vmax=5)
     axes[0].set_title("Raw LST Difference (2024 − 2019, °C)")
@@ -102,10 +106,7 @@ def render_phase5_figures(
     fig.savefig(p2, dpi=200)
     plt.close(fig)
 
-    # 3. Primary Scatterplots
-    grid_csv = [settings.local(o["path"]) for o in g_doc["outputs"] if o["path"].endswith(".csv")][
-        0
-    ]
+    grid_csv = _linked_output(settings, g_doc, "grid_500m_thermal.csv")
     df = pd.read_csv(grid_csv)
     elig = df[df["eligible"].astype(bool)].copy()
 
@@ -113,9 +114,9 @@ def render_phase5_figures(
     for ax, (xcol, title) in zip(
         axes,
         (
-            ("ae_built_delta", "AlphaEarth ΔBuilt-up Fraction"),
-            ("s2_built_delta", "Sentinel-2 ΔBuilt-up Fraction"),
-            ("mean_embedding_angle", "Mean AlphaEarth Angle (rad)"),
+            ("ae_built_delta", "AlphaEarth ΔBuilt-up Fraction (Joint)"),
+            ("s2_built_delta", "Sentinel-2 ΔBuilt-up Fraction (Joint)"),
+            ("mean_embedding_angle", "Mean AlphaEarth Angle (rad, Joint)"),
         ),
         strict=True,
     ):
@@ -128,10 +129,7 @@ def render_phase5_figures(
     fig.savefig(p3, dpi=200)
     plt.close(fig)
 
-    # 4. Gi* Hotspot Maps
-    hotspot_gpkg = [
-        settings.local(o["path"]) for o in s_doc["outputs"] if o["path"].endswith(".gpkg")
-    ][0]
+    hotspot_gpkg = _linked_output(settings, s_doc, "hotspots_gi_star_500m.gpkg")
     hgdf = gpd.read_file(hotspot_gpkg, layer="hotspots_gi_star_500m")
     cmap_map = {"hotspot": "#d73027", "coldspot": "#4575b4", "not_significant": "#e0e0e0"}
     fig, axes = plt.subplots(1, 3, figsize=(15, 5), constrained_layout=True)
@@ -152,19 +150,10 @@ def render_phase5_figures(
     fig.savefig(p4, dpi=200)
     plt.close(fig)
 
-    outputs = [p1, p2, p3, p4]
-
-    # 5. Thermal QA / Clear Observation-Date Coverage
     with (
-        rasterio.open(
-            settings.local("outputs/maps/phase5/thermal_primary/obs_count_2019_l8.tif")
-        ) as o19,
-        rasterio.open(
-            settings.local("outputs/maps/phase5/thermal_primary/obs_count_2024_l8.tif")
-        ) as o24,
-        rasterio.open(
-            settings.local("outputs/maps/phase5/thermal_primary/common_valid_mask_l8.tif")
-        ) as cm,
+        rasterio.open(_linked_output(settings, t_doc, "obs_count_2019_l8.tif")) as o19,
+        rasterio.open(_linked_output(settings, t_doc, "obs_count_2024_l8.tif")) as o24,
+        rasterio.open(_linked_output(settings, t_doc, "common_valid_mask_l8.tif")) as cm,
     ):
         c19 = np.where(o19.read(1) == 255, np.nan, o19.read(1).astype("float32"))
         c24 = np.where(o24.read(1) == 255, np.nan, o24.read(1).astype("float32"))
@@ -184,12 +173,9 @@ def render_phase5_figures(
     p5 = fig_dir / "phase5_thermal_qa_coverage.png"
     fig.savefig(p5, dpi=200)
     plt.close(fig)
-    outputs.append(p5)
 
-    # 6. Built-up Gain + 2024 LST Overlay (500 m Grid)
     gdf_grid = gpd.read_file(
-        [settings.local(o["path"]) for o in g_doc["outputs"] if o["path"].endswith(".gpkg")][0],
-        layer="grid_500m_thermal",
+        _linked_output(settings, g_doc, "grid_500m_thermal.gpkg"), layer="grid_500m_thermal"
     )
     elig_g = gdf_grid[gdf_grid["eligible"].astype(bool)].copy()
     fig, axes = plt.subplots(1, 2, figsize=(12, 5), constrained_layout=True)
@@ -198,7 +184,7 @@ def render_phase5_figures(
     high_gain = elig_g[elig_g["ae_built_gain"] >= 0.15]
     if not high_gain.empty:
         high_gain.boundary.plot(ax=axes[0], color="#00ffff", linewidth=0.7)
-    axes[0].set_title("2024 LST (°C) + AlphaEarth Gain >= 15% (cyan)")
+    axes[0].set_title("2024 LST (°C, Joint) + AE Gain >= 15% (cyan)")
     axes[0].axis("off")
     gdf_grid.plot(ax=axes[1], color="#eeeeee", edgecolor="none")
     elig_g.plot(
@@ -206,35 +192,45 @@ def render_phase5_figures(
     )
     if not high_gain.empty:
         high_gain.boundary.plot(ax=axes[1], color="#111111", linewidth=0.6)
-    axes[1].set_title("ΔAnomaly LST (°C) + AlphaEarth Gain >= 15% (black)")
+    axes[1].set_title("ΔAnomaly LST (°C, Joint) + AE Gain >= 15% (black)")
     axes[1].axis("off")
     p6 = fig_dir / "phase5_builtup_lst_overlay.png"
     fig.savefig(p6, dpi=200)
     plt.close(fig)
-    outputs.append(p6)
 
-    # 7. Landsat 9 Sensitivity Comparison
-    l9_dirs = sorted(settings.local("data/interim/phase5").glob("l9_sensitivity_*"))
-    if l9_dirs:
-        l9_csv = l9_dirs[-1] / "landsat9_2024_sensitivity.csv"
-        if l9_csv.is_file():
-            l9_df = pd.read_csv(l9_csv)
-            fig, axes = plt.subplots(1, 2, figsize=(10, 4), constrained_layout=True)
-            axes[0].bar(
-                l9_df["variant"], l9_df["mean_lst_2024_c"], color=["#d95f02", "#1b9e77", "#7570b3"]
-            )
-            axes[0].set_ylabel("Mean 2024 LST (°C)")
-            axes[0].set_title("2024 Mean LST by Sensor Variant")
-            axes[0].tick_params(axis="x", rotation=15)
-            axes[1].bar(
-                l9_df["variant"], l9_df["valid_area_km2"], color=["#d95f02", "#1b9e77", "#7570b3"]
-            )
-            axes[1].set_ylabel("Valid Area (km²)")
-            axes[1].set_title("2024 Valid Support (>=3 dates)")
-            axes[1].tick_params(axis="x", rotation=15)
-            p7 = fig_dir / "phase5_landsat9_sensitivity.png"
-            fig.savefig(p7, dpi=200)
-            plt.close(fig)
-            outputs.append(p7)
+    outputs = [p1, p2, p3, p4, p5, p6]
+    if sens_doc is not None:
+        l9_df = pd.read_csv(_linked_output(settings, sens_doc, "landsat9_2024_sensitivity.csv"))
+        own_df = l9_df[l9_df["support_scope"] == "own_support"]
+        mat_df = l9_df[l9_df["support_scope"] == "matched_all_variants"]
+        fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), constrained_layout=True)
+        x = np.arange(len(own_df))
+        axes[0].bar(
+            x - 0.18, own_df["mean_lst_2024_c"], width=0.35, label="Own support", color="#d95f02"
+        )
+        axes[0].bar(
+            x + 0.18,
+            mat_df["mean_lst_2024_c"],
+            width=0.35,
+            label="Matched support",
+            color="#1b9e77",
+        )
+        axes[0].set_xticks(x)
+        axes[0].set_xticklabels(own_df["variant"], rotation=15)
+        axes[0].set_ylabel("Mean 2024 LST (°C)")
+        axes[0].set_title("2024 Mean LST: Own vs Matched Support")
+        axes[0].legend()
+        axes[1].bar(
+            own_df["variant"], own_df["valid_area_km2"], color=["#d95f02", "#1b9e77", "#7570b3"]
+        )
+        axes[1].set_ylabel("Valid Area (km²)")
+        axes[1].set_title("2024 Valid Coverage (>=3 dates)")
+        axes[1].tick_params(axis="x", rotation=15)
+        p7 = fig_dir / "phase5_landsat9_sensitivity.png"
+        fig.savefig(p7, dpi=200)
+        plt.close(fig)
+        outputs.append(p7)
 
-    return finish_stage(settings, root, "figures", inputs, outputs, {"figure_count": len(outputs)})
+    return finish_stage(
+        settings, root, "figures_v2", inputs, outputs, {"figure_count": len(outputs)}
+    )

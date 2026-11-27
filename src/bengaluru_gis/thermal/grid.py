@@ -1,4 +1,4 @@
-"""Aligned 500 m clipped analysis grid and area-weighted raster aggregation."""
+"""Aligned 500 m clipped analysis grid and common-support area-weighted aggregation."""
 
 from __future__ import annotations
 
@@ -137,15 +137,114 @@ def _pixel_overlap_weights(
     return slice(r0, r1), slice(c0, c1), exact
 
 
-def _weighted_mean(
-    values: np.ndarray, valid: np.ndarray, weights: np.ndarray
-) -> tuple[float, float]:
-    w = np.where(valid, weights, 0.0)
-    total_w = float(np.sum(w))
+def _weighted_mean(values: np.ndarray, weights: np.ndarray) -> tuple[float, float]:
+    total_w = float(np.sum(weights))
     if total_w <= 0.0:
         return float("nan"), 0.0
-    val = float(np.sum(np.where(valid, values, 0.0) * w) / total_w)
+    val = float(np.sum(np.asarray(values, dtype="float64") * weights) / total_w)
     return val, total_w
+
+
+def _aligned_multiple(lc_transform: Affine, thermal_transform: Affine) -> bool:
+    """Check whether thermal pixels cleanly tile integer multiples of LC pixels."""
+    lw, lh = float(lc_transform.a), float(-lc_transform.e)
+    tw, th = float(thermal_transform.a), float(-thermal_transform.e)
+    if lw <= 0 or lh <= 0 or tw <= 0 or th <= 0:
+        return False
+    return (
+        abs((tw / lw) - round(tw / lw)) < 1e-9
+        and abs((th / lh) - round(th / lh)) < 1e-9
+        and abs(
+            ((thermal_transform.c - lc_transform.c) / lw)
+            - round((thermal_transform.c - lc_transform.c) / lw)
+        )
+        < 1e-9
+        and abs(
+            ((thermal_transform.f - lc_transform.f) / lh)
+            - round((thermal_transform.f - lc_transform.f) / lh)
+        )
+        < 1e-9
+    )
+
+
+def _thermal_on_lc_window(
+    rs_lc: slice,
+    cs_lc: slice,
+    lc_transform: Affine,
+    thermal_transform: Affine,
+    t_valid: np.ndarray,
+    thermal_arrays: dict[str, np.ndarray],
+) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    """Project 30 m (or arbitrary) thermal validity & values onto the 10 m LC window.
+
+    Returns `(t_frac_10m, projected_arrays)` where `t_frac_10m` is the exact fraction
+    [0, 1] of each 10 m pixel covered by valid thermal support, and `projected_arrays`
+    contains area-weighted thermal values over each 10 m pixel's valid thermal overlap.
+    """
+    h_lc = rs_lc.stop - rs_lc.start
+    w_lc = cs_lc.stop - cs_lc.start
+    t_shape = t_valid.shape
+    t_w = float(thermal_transform.a)
+    t_h = float(-thermal_transform.e)
+    lc_w = float(lc_transform.a)
+    lc_h = float(-lc_transform.e)
+
+    if _aligned_multiple(lc_transform, thermal_transform):
+        px_x = lc_transform.c + (np.arange(cs_lc.start, cs_lc.stop) + 0.5) * lc_w
+        px_y = lc_transform.f - (np.arange(rs_lc.start, rs_lc.stop) + 0.5) * lc_h
+        tc = np.floor((px_x - thermal_transform.c) / t_w).astype("int64")
+        tr = np.floor((thermal_transform.f - px_y) / t_h).astype("int64")
+        in_t = (
+            (tr[:, None] >= 0)
+            & (tr[:, None] < t_shape[0])
+            & (tc[None, :] >= 0)
+            & (tc[None, :] < t_shape[1])
+        )
+        tr_safe = np.clip(tr[:, None], 0, t_shape[0] - 1)
+        tc_safe = np.clip(tc[None, :], 0, t_shape[1] - 1)
+        t_frac = np.where(in_t & t_valid[tr_safe, tc_safe], 1.0, 0.0)
+        proj = {
+            k: np.where(t_frac > 0.0, arr[tr_safe, tc_safe].astype("float64"), 0.0)
+            for k, arr in thermal_arrays.items()
+        }
+        return t_frac, proj
+
+    # General exact sub-pixel overlap for non-aligned or non-multiple thermal resolutions
+    lx0 = lc_transform.c + np.arange(cs_lc.start, cs_lc.stop, dtype="float64") * lc_w
+    lx1 = lx0 + lc_w
+    ly1 = lc_transform.f - np.arange(rs_lc.start, rs_lc.stop, dtype="float64") * lc_h
+    ly0 = ly1 - lc_h
+    lc_area = lc_w * lc_h
+
+    t_frac = np.zeros((h_lc, w_lc), dtype="float64")
+    proj = {k: np.zeros((h_lc, w_lc), dtype="float64") for k in thermal_arrays}
+    for ir in range(h_lc):
+        r_start = max(0, math.floor((thermal_transform.f - ly1[ir]) / t_h))
+        r_stop = min(t_shape[0], math.ceil((thermal_transform.f - ly0[ir]) / t_h))
+        if r_start >= r_stop:
+            continue
+        ty1 = thermal_transform.f - np.arange(r_start, r_stop, dtype="float64") * t_h
+        ty0 = ty1 - t_h
+        wy = np.maximum(0.0, np.minimum(ty1, ly1[ir]) - np.maximum(ty0, ly0[ir]))
+        for ic in range(w_lc):
+            c_start = max(0, math.floor((lx0[ic] - thermal_transform.c) / t_w))
+            c_stop = min(t_shape[1], math.ceil((lx1[ic] - thermal_transform.c) / t_w))
+            if c_start >= c_stop:
+                continue
+            tx0 = thermal_transform.c + np.arange(c_start, c_stop, dtype="float64") * t_w
+            tx1 = tx0 + t_w
+            wx = np.maximum(0.0, np.minimum(tx1, lx1[ic]) - np.maximum(tx0, lx0[ic]))
+            ov = wy[:, None] * wx[None, :]
+            v_ov = np.where(t_valid[r_start:r_stop, c_start:c_stop], ov, 0.0)
+            valid_area = float(np.sum(v_ov))
+            if valid_area > 0.0:
+                t_frac[ir, ic] = min(1.0, valid_area / lc_area)
+                for k, arr in thermal_arrays.items():
+                    proj[k][ir, ic] = float(
+                        np.sum(arr[r_start:r_stop, c_start:c_stop].astype("float64") * v_ov)
+                        / valid_area
+                    )
+    return t_frac, proj
 
 
 def aggregate_to_500m(
@@ -173,7 +272,12 @@ def aggregate_to_500m(
     min_joint_coverage: float = 0.70,
     nodata: float = NODATA_FLOAT,
 ) -> gpd.GeoDataFrame:
-    """Aggregate 30 m thermal and 10 m land-cover/embedding layers onto clipped 500 m cells."""
+    """Aggregate 30 m thermal and 10 m land-cover/embedding layers onto clipped 500 m cells.
+
+    All primary metrics are computed strictly over the exact within-cell common joint support
+    (2019 thermal & 2024 thermal & 2019/2024 AE LC & 2019/2024 S2 LC & embedding angle &
+    clipped BBMP cell polygon).
+    """
     t_shape = lst_2019.shape
     lc_shape = ae_2019.shape
     if embedding_angle.shape != lc_shape:
@@ -185,6 +289,14 @@ def aggregate_to_500m(
         & (lst_2019 != nodata)
         & np.isfinite(lst_2024)
         & (lst_2024 != nodata)
+        & np.isfinite(anomaly_2019)
+        & (anomaly_2019 != nodata)
+        & np.isfinite(anomaly_2024)
+        & (anomaly_2024 != nodata)
+        & np.isfinite(raw_diff)
+        & (raw_diff != nodata)
+        & np.isfinite(anomaly_diff)
+        & (anomaly_diff != nodata)
     )
     lc_valid = (
         np.asarray(lc_common_mask, dtype=bool)
@@ -200,6 +312,17 @@ def aggregate_to_500m(
     )
     lc_and_emb_valid = lc_valid & emb_valid
 
+    thermal_arrays = {
+        "lst_2019_c": lst_2019,
+        "lst_2024_c": lst_2024,
+        "anomaly_2019_c": anomaly_2019,
+        "anomaly_2024_c": anomaly_2024,
+        "raw_lst_diff_c": raw_diff,
+        "anomaly_diff_c": anomaly_diff,
+        "obs_count_2019": obs_2019,
+        "obs_count_2024": obs_2024,
+    }
+
     rows: list[dict] = []
     for row in grid.itertuples():
         geom = row.geometry
@@ -214,38 +337,25 @@ def aggregate_to_500m(
             geom, geom.bounds, lc_transform, lc_shape, is_full_box=is_full
         )
 
-        tv_sub = t_valid[rs_t, cs_t]
-        lcv_sub = lc_valid[rs_lc, cs_lc]
-        embv_sub = emb_valid[rs_lc, cs_lc]
-
-        _, t_area = _weighted_mean(np.ones_like(w_t), tv_sub, w_t)
-        _, lc_area = _weighted_mean(np.ones_like(w_lc), lcv_sub, w_lc)
-        _, emb_area = _weighted_mean(np.ones_like(w_lc), embv_sub, w_lc)
+        t_area = float(np.sum(np.where(t_valid[rs_t, cs_t], w_t, 0.0))) if w_t.size else 0.0
+        lc_area = float(np.sum(np.where(lc_valid[rs_lc, cs_lc], w_lc, 0.0))) if w_lc.size else 0.0
+        emb_area = float(np.sum(np.where(emb_valid[rs_lc, cs_lc], w_lc, 0.0))) if w_lc.size else 0.0
 
         t_cov = min(1.0, t_area / clipped_area) if clipped_area > 0 else 0.0
         lc_cov = min(1.0, lc_area / clipped_area) if clipped_area > 0 else 0.0
         emb_cov = min(1.0, emb_area / clipped_area) if clipped_area > 0 else 0.0
 
-        # Joint valid support: area where 10 m LC+embedding are valid AND overlapping 30 m thermal is valid.
         if w_t.size > 0 and w_lc.size > 0:
-            # Map each 10 m pixel center in the window to its 30 m thermal pixel validity.
-            px_x = lc_transform.c + (np.arange(cs_lc.start, cs_lc.stop) + 0.5) * lc_transform.a
-            px_y = lc_transform.f + (np.arange(rs_lc.start, rs_lc.stop) + 0.5) * lc_transform.e
-            tc = np.floor((px_x - thermal_transform.c) / thermal_transform.a).astype("int64")
-            tr = np.floor((thermal_transform.f - px_y) / (-thermal_transform.e)).astype("int64")
-            in_t = (
-                (tr[:, None] >= 0)
-                & (tr[:, None] < t_shape[0])
-                & (tc[None, :] >= 0)
-                & (tc[None, :] < t_shape[1])
+            t_frac_10m, t_proj = _thermal_on_lc_window(
+                rs_lc, cs_lc, lc_transform, thermal_transform, t_valid, thermal_arrays
             )
-            tr_safe = np.clip(tr[:, None], 0, t_shape[0] - 1)
-            tc_safe = np.clip(tc[None, :], 0, t_shape[1] - 1)
-            t_at_10m = in_t & t_valid[tr_safe, tc_safe]
-            joint_sub = lc_and_emb_valid[rs_lc, cs_lc] & t_at_10m
-            _, joint_area = _weighted_mean(np.ones_like(w_lc), joint_sub, w_lc)
+            joint_weights = w_lc * np.where(lc_and_emb_valid[rs_lc, cs_lc], t_frac_10m, 0.0)
+            joint_area = float(np.sum(joint_weights))
             joint_cov = min(1.0, joint_area / clipped_area) if clipped_area > 0 else 0.0
         else:
+            joint_weights = np.zeros((0, 0), dtype="float64")
+            t_proj = {}
+            joint_area = 0.0
             joint_cov = 0.0
 
         if clipped_frac < min_clipped_fraction:
@@ -265,6 +375,10 @@ def aggregate_to_500m(
             "nominal_area_m2": float(row.nominal_area_m2),
             "clipped_area_m2": clipped_area,
             "clipped_fraction": clipped_frac,
+            "thermal_area_m2": t_area,
+            "lc_area_m2": lc_area,
+            "embedding_area_m2": emb_area,
+            "joint_support_area_m2": joint_area,
             "thermal_coverage": t_cov,
             "lc_coverage": lc_cov,
             "embedding_coverage": emb_cov,
@@ -273,42 +387,45 @@ def aggregate_to_500m(
             "exclusion_reason": reason,
         }
 
-        if eligible:
+        if eligible and joint_area > 0.0:
             ae19 = ae_2019[rs_lc, cs_lc]
             ae24 = ae_2024[rs_lc, cs_lc]
             s219 = s2_2019[rs_lc, cs_lc]
             s224 = s2_2024[rs_lc, cs_lc]
 
-            rec["ae_built_2019"] = _weighted_mean(ae19 == 1, lcv_sub, w_lc)[0]
-            rec["ae_built_2024"] = _weighted_mean(ae24 == 1, lcv_sub, w_lc)[0]
+            rec["ae_built_2019"] = _weighted_mean(ae19 == 1, joint_weights)[0]
+            rec["ae_built_2024"] = _weighted_mean(ae24 == 1, joint_weights)[0]
             rec["ae_built_delta"] = rec["ae_built_2024"] - rec["ae_built_2019"]
-            rec["ae_built_gain"] = _weighted_mean((ae19 != 1) & (ae24 == 1), lcv_sub, w_lc)[0]
-            rec["ae_built_loss"] = _weighted_mean((ae19 == 1) & (ae24 != 1), lcv_sub, w_lc)[0]
-            rec["ae_veg_2019"] = _weighted_mean(ae19 == 2, lcv_sub, w_lc)[0]
-            rec["ae_veg_2024"] = _weighted_mean(ae24 == 2, lcv_sub, w_lc)[0]
+            rec["ae_built_gain"] = _weighted_mean((ae19 != 1) & (ae24 == 1), joint_weights)[0]
+            rec["ae_built_loss"] = _weighted_mean((ae19 == 1) & (ae24 != 1), joint_weights)[0]
+            rec["ae_veg_2019"] = _weighted_mean(ae19 == 2, joint_weights)[0]
+            rec["ae_veg_2024"] = _weighted_mean(ae24 == 2, joint_weights)[0]
             rec["ae_veg_delta"] = rec["ae_veg_2024"] - rec["ae_veg_2019"]
 
-            rec["s2_built_2019"] = _weighted_mean(s219 == 1, lcv_sub, w_lc)[0]
-            rec["s2_built_2024"] = _weighted_mean(s224 == 1, lcv_sub, w_lc)[0]
+            rec["s2_built_2019"] = _weighted_mean(s219 == 1, joint_weights)[0]
+            rec["s2_built_2024"] = _weighted_mean(s224 == 1, joint_weights)[0]
             rec["s2_built_delta"] = rec["s2_built_2024"] - rec["s2_built_2019"]
-            rec["s2_built_gain"] = _weighted_mean((s219 != 1) & (s224 == 1), lcv_sub, w_lc)[0]
-            rec["s2_built_loss"] = _weighted_mean((s219 == 1) & (s224 != 1), lcv_sub, w_lc)[0]
-            rec["s2_veg_2019"] = _weighted_mean(s219 == 2, lcv_sub, w_lc)[0]
-            rec["s2_veg_2024"] = _weighted_mean(s224 == 2, lcv_sub, w_lc)[0]
+            rec["s2_built_gain"] = _weighted_mean((s219 != 1) & (s224 == 1), joint_weights)[0]
+            rec["s2_built_loss"] = _weighted_mean((s219 == 1) & (s224 != 1), joint_weights)[0]
+            rec["s2_veg_2019"] = _weighted_mean(s219 == 2, joint_weights)[0]
+            rec["s2_veg_2024"] = _weighted_mean(s224 == 2, joint_weights)[0]
             rec["s2_veg_delta"] = rec["s2_veg_2024"] - rec["s2_veg_2019"]
 
             rec["mean_embedding_angle"] = _weighted_mean(
-                embedding_angle[rs_lc, cs_lc], embv_sub, w_lc
+                embedding_angle[rs_lc, cs_lc], joint_weights
             )[0]
 
-            rec["lst_2019_c"] = _weighted_mean(lst_2019[rs_t, cs_t], tv_sub, w_t)[0]
-            rec["lst_2024_c"] = _weighted_mean(lst_2024[rs_t, cs_t], tv_sub, w_t)[0]
-            rec["anomaly_2019_c"] = _weighted_mean(anomaly_2019[rs_t, cs_t], tv_sub, w_t)[0]
-            rec["anomaly_2024_c"] = _weighted_mean(anomaly_2024[rs_t, cs_t], tv_sub, w_t)[0]
-            rec["raw_lst_diff_c"] = _weighted_mean(raw_diff[rs_t, cs_t], tv_sub, w_t)[0]
-            rec["anomaly_diff_c"] = _weighted_mean(anomaly_diff[rs_t, cs_t], tv_sub, w_t)[0]
-            rec["obs_count_2019"] = _weighted_mean(obs_2019[rs_t, cs_t], tv_sub, w_t)[0]
-            rec["obs_count_2024"] = _weighted_mean(obs_2024[rs_t, cs_t], tv_sub, w_t)[0]
+            for tkey in (
+                "lst_2019_c",
+                "lst_2024_c",
+                "anomaly_2019_c",
+                "anomaly_2024_c",
+                "raw_lst_diff_c",
+                "anomaly_diff_c",
+                "obs_count_2019",
+                "obs_count_2024",
+            ):
+                rec[tkey] = _weighted_mean(t_proj[tkey], joint_weights)[0]
         else:
             for col_name in PRIMARY_METRIC_COLS:
                 rec[col_name] = float("nan")
